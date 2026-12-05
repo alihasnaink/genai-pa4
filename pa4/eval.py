@@ -30,13 +30,19 @@ from .tasks import fresh_copy
 def pass_at_k(n: int, c: int, k: int) -> float:
     """Unbiased pass@k for one task with c successes in n tries: 1 - C(n-c, k) / C(n, k).
     1.0 when n - c < k. Raise ValueError unless 0 <= c <= n and 1 <= k <= n."""
-    raise NotImplementedError("TODO B2: pass_at_k")
+    if not (0 <= c <= n and 1 <= k <= n):
+        raise ValueError("require 0 <= c <= n and 1 <= k <= n")
+    if n - c < k:
+        return 1.0
+    return 1 - comb(n - c, k) / comb(n, k)
 
 
 def pass_hat_k(n: int, c: int, k: int) -> float:
     """pass^k for one task: the probability that k tries drawn without replacement from the n all succeed,
     C(c, k) / C(n, k). Same ValueError rules as pass_at_k."""
-    raise NotImplementedError("TODO B2: pass_hat_k")
+    if not (0 <= c <= n and 1 <= k <= n):
+        raise ValueError("require 0 <= c <= n and 1 <= k <= n")
+    return comb(c, k) / comb(n, k)
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -90,7 +96,27 @@ def matched_budget_solo(task_root, task: str, llm_fn, token_budget: int, work_di
     budget is left. Return {"task", "solved" (any attempt solved), "attempts", "prompt_tokens",
     "completion_tokens" (totals over attempts), "records" (the run_agent records without their "messages")}.
     """
-    raise NotImplementedError("TODO B2: matched_budget_solo")
+    work_dir = Path(work_dir)
+    records = []
+    prompt_tokens = completion_tokens = 0
+    solved = False
+    for i in range(max_attempts):
+        left = token_budget - prompt_tokens - completion_tokens
+        if left <= 0:
+            break
+        task_dir = fresh_copy(task_root, task, work_dir / f"attempt_{i}")
+        kwargs = dict(agent_kwargs)
+        kwargs["max_tokens"] = left
+        record = run_agent(task_dir, llm_fn, **kwargs)
+        prompt_tokens += record["prompt_tokens"]
+        completion_tokens += record["completion_tokens"]
+        records.append({k: v for k, v in record.items() if k != "messages"})
+        if record["solved"]:
+            solved = True
+            break
+    return {"task": task, "solved": solved, "attempts": len(records),
+            "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
+            "records": records}
 
 
 # ---------------------------------------------------------------------------------------------------------

@@ -12,6 +12,7 @@ team calls the tools in-process and does not need MCP.)
 """
 from __future__ import annotations
 
+import copy
 import sys
 from pathlib import Path
 
@@ -28,7 +29,35 @@ def build_mcp_server(task_dir) -> FastMCP:
     same description as its entry in tools.TOOL_SPECS, and calls the tools.py function. A ToolError must
     reach the client as an MCP tool error (CallToolResult.isError is True), not as a normal result.
     """
-    raise NotImplementedError("TODO A2: build_mcp_server")
+    task_dir = Path(task_dir)
+    descriptions = {s["function"]["name"]: s["function"]["description"] for s in T.TOOL_SPECS}
+    server = FastMCP("pa4-tools")
+
+    @server.tool(description=descriptions["list_files"])
+    def list_files() -> str:
+        return T.list_files(task_dir)
+
+    @server.tool(description=descriptions["view_file"])
+    def view_file(path: str, start: int = 1, window: int = T.VIEW_DEFAULT) -> str:
+        return T.view_file(task_dir, path, start, window)
+
+    @server.tool(description=descriptions["search_code"])
+    def search_code(pattern: str, max_hits: int = 30) -> str:
+        return T.search_code(task_dir, pattern, max_hits)
+
+    @server.tool(description=descriptions["edit_file"])
+    def edit_file(path: str, old_str: str, new_str: str) -> str:
+        return T.edit_file(task_dir, path, old_str, new_str)
+
+    @server.tool(description=descriptions["edit_lines"])
+    def edit_lines(path: str, start: int, end: int, new_text: str) -> str:
+        return T.edit_lines(task_dir, path, start, end, new_text)
+
+    @server.tool(description=descriptions["run_tests"])
+    def run_tests() -> str:
+        return T.run_tests(task_dir)
+
+    return server
 
 
 def mcp_tools_to_openai(mcp_tools: list[types.Tool]) -> list[dict]:
@@ -37,7 +66,9 @@ def mcp_tools_to_openai(mcp_tools: list[types.Tool]) -> list[dict]:
     One spec per tool, in order: {"type": "function", "function": {"name": tool.name, "description":
     tool.description or "", "parameters": tool.inputSchema}}. Copy the schema; do not mutate the input.
     """
-    raise NotImplementedError("TODO A2: mcp_tools_to_openai")
+    return [{"type": "function", "function": {"name": tool.name, "description": tool.description or "",
+                                              "parameters": copy.deepcopy(tool.inputSchema)}}
+            for tool in mcp_tools]
 
 
 def call_result_to_text(result: types.CallToolResult) -> str:
@@ -47,7 +78,10 @@ def call_result_to_text(result: types.CallToolResult) -> str:
     f"[{item.type} content omitted]". If result.isError is true, prefix the whole thing with "ERROR: " so the
     agent loop treats it like any other tool error.
     """
-    raise NotImplementedError("TODO A2: call_result_to_text")
+    parts = [item.text if isinstance(item, types.TextContent) else f"[{item.type} content omitted]"
+             for item in result.content or []]
+    text = "\n".join(parts)
+    return "ERROR: " + text if result.isError else text
 
 
 if __name__ == "__main__":  # PROVIDED: serve one task over stdio, for any MCP client
